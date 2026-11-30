@@ -55,6 +55,21 @@ func TestAuthorization_ExchangesTheCallersToken(t *testing.T) {
 	assert.Equal(t, "Bearer inner-1", got)
 }
 
+func TestToken_RedirectDoesNotReplayTheCallersToken(t *testing.T) {
+	var leaked atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leaked.Store(true) }))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := exchange.New(srv.URL, "tools", "s3cret", &http.Client{}).Token(context.Background(), "caller", resource)
+	require.Error(t, err)
+	assert.False(t, exchange.IsRefused(err))
+	assert.False(t, leaked.Load())
+}
+
 func TestToken_ReusedPerCallerUntilNearExpiry(t *testing.T) {
 	c, calls := idp(t, http.StatusOK, issued(300))
 	ctx := context.Background()

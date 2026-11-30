@@ -42,6 +42,12 @@ func AuthorizationMiddleware(cfg interfaces.Config, logger interfaces.Logger, ro
 				return errorHandler(c, &cfg, http.StatusUnauthorized, "Invalid user context type", nil, logger, producer, "authz.denied", claims, topic)
 			}
 
+			// Entitlements are cached by sub alone, so they cannot bound an
+			// agent's run; agents are never authorized here.
+			if claims.Cls == requestctx.KindAgent {
+				return errorHandler(c, &cfg, http.StatusForbidden, "Agents are not authorized by entitlements", nil, logger, producer, "authz.denied", claims, topic)
+			}
+
 			// Get token from Echo Context set by Authorization middleware
 			authorization := c.Get("Authorization")
 			// Safely assert the value to a string

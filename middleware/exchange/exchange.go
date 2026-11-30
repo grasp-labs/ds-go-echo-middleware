@@ -60,16 +60,19 @@ type flight struct {
 }
 
 // New returns a Client for the IdP at issuer, authenticating as clientID.
-// A nil httpClient uses one with a 5 s timeout.
+// A nil httpClient uses one with a 5 s timeout. Redirects are never followed:
+// a 307/308 would replay the caller's subject_token to another host.
 func New(issuer, clientID, clientSecret string, httpClient *http.Client) *Client {
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 5 * time.Second}
+	hc := http.Client{Timeout: 5 * time.Second}
+	if httpClient != nil {
+		hc = *httpClient
 	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
 		tokenURL:     strings.TrimRight(issuer, "/") + tokenPath,
 		clientID:     clientID,
 		clientSecret: clientSecret,
-		http:         httpClient,
+		http:         &hc,
 	}
 }
 

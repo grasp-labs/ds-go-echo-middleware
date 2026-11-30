@@ -181,6 +181,28 @@ func TestAuthorizationMiddleware_EntitlementsReturnsError(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 }
 
+// TestAuthorizationMiddleware_DeniesAgents confirms an agent is denied before
+// entitlements are asked or cached, even when it holds a granting group.
+func TestAuthorizationMiddleware_DeniesAgents(t *testing.T) {
+	entitlementsCalled := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entitlementsCalled = true
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"name": "users.admins"}})
+	}))
+	defer srv.Close()
+
+	agent := newAuthzTestClaims()
+	agent.Cls = "agent"
+	e := newAuthzEcho(t, agent, srv.URL+"/groups/")
+
+	req := httptest.NewRequest(http.MethodGet, "/protected/", nil)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.False(t, entitlementsCalled)
+}
+
 // --- Infrastructure tests ---
 
 // TestAuthorizationMiddleware_MissingUserContext checks that a missing user
