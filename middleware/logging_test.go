@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/internal/testlog"
-	mw "github.com/grasp-labs/ds-go-echo-middleware/v3/middleware"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/logctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/testlog"
+	mw "github.com/grasp-labs/ds-go-echo-middleware/v4/middleware"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/logctx"
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
 	"github.com/stretchr/testify/require"

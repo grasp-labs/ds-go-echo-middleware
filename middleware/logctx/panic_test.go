@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/internal/testlog"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/testlog"
 	"github.com/stretchr/testify/require"
 )
 

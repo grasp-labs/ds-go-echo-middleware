@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/claims"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/claims"
 )
 
 // Principal kinds, derived from the token's `cls` claim.
@@ -26,6 +26,22 @@ type Principal struct {
 	JTI      uuid.UUID     // token id, for audit
 	Act      *claims.Actor // the service acting for ID, if any
 	Run      *claims.Run   // the agent's run (agent only)
+}
+
+// Actor is the party making a call.
+type Actor struct {
+	Kind string // "user" | "app" | "agent"
+	ID   string
+}
+
+// Actor is who makes this call, as the token alone proves it: the service
+// named in `act` when one acts for the principal, otherwise the principal
+// itself. No header or body field says who acts.
+func (p Principal) Actor() Actor {
+	if p.Act != nil {
+		return Actor{Kind: KindApp, ID: p.Act.Sub}
+	}
+	return Actor{Kind: p.Kind, ID: p.ID}
 }
 
 // ValidKind reports whether cls is a recognized principal kind.

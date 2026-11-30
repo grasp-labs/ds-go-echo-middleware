@@ -10,9 +10,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/internal/testlog"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/logctx"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/requestctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/testlog"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/logctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"

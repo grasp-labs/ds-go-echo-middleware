@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/internal/testlog"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/claims"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/interfaces"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/requestctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/testlog"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/claims"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/interfaces"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 	"github.com/stretchr/testify/require"
 )
 

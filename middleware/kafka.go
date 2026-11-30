@@ -5,9 +5,9 @@ import (
 	"time"
 
 	sdkmodels "github.com/grasp-labs/ds-event-stream-go-sdk/models"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/adapters"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/interfaces"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/logctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/adapters"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/interfaces"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/logctx"
 )
 
 const kafkaSendTimeout = 3 * time.Second

@@ -2,6 +2,7 @@ package exchange_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/exchange"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/exchange"
 )
 
 const resource = "https://grasp-daas.com/api/iam/v1"
@@ -26,10 +27,10 @@ func idp(t *testing.T, status int, body func(n int64) string) (*exchange.Client,
 		n := calls.Add(1)
 		require.Equal(t, "/oauth/token/", r.URL.Path)
 		require.NoError(t, r.ParseForm())
-		id, secret, ok := r.BasicAuth()
-		require.True(t, ok)
-		assert.Equal(t, "tools", id)
-		assert.Equal(t, "s3cret", secret)
+		assert.Empty(t, r.Header.Get("Authorization"), "no client secret")
+		assert.Equal(t, "tools", r.PostForm.Get("client_id"))
+		assert.Equal(t, "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", r.PostForm.Get("client_assertion_type"))
+		assert.Equal(t, "workload for "+"http://"+r.Host, r.PostForm.Get("client_assertion"))
 		assert.Equal(t, "urn:ietf:params:oauth:grant-type:token-exchange", r.PostForm.Get("grant_type"))
 		assert.Equal(t, "urn:ietf:params:oauth:token-type:access_token", r.PostForm.Get("subject_token_type"))
 		assert.Equal(t, resource, r.PostForm.Get("resource"))
@@ -39,7 +40,43 @@ func idp(t *testing.T, status int, body func(n int64) string) (*exchange.Client,
 		_, _ = fmt.Fprint(w, body(n))
 	}))
 	t.Cleanup(srv.Close)
-	return exchange.New(srv.URL+"/", "tools", "s3cret", nil), &calls
+	return client(t, srv.URL+"/", nil), &calls
+}
+
+// workload is the platform's assertion: issued for the IdP it is sent to.
+func workload(_ context.Context, audience string) (string, error) {
+	return "workload for " + audience, nil
+}
+
+func client(t *testing.T, issuer string, hc *http.Client) *exchange.Client {
+	t.Helper()
+	c, err := exchange.New(issuer, "tools", workload, hc)
+	require.NoError(t, err)
+	return c
+}
+
+func TestNew_NeedsIssuerClientAndAssertion(t *testing.T) {
+	for _, tc := range []struct {
+		issuer, clientID string
+		assertion        exchange.Assertion
+	}{
+		{"", "tools", workload},
+		{"https://idp.invalid", "", workload},
+		{"https://idp.invalid", "tools", nil},
+	} {
+		_, err := exchange.New(tc.issuer, tc.clientID, tc.assertion, nil)
+		assert.Error(t, err)
+	}
+}
+
+func TestToken_WorkloadWithoutAnAssertionIsNotTheCallersFault(t *testing.T) {
+	c, err := exchange.New("https://idp.invalid", "tools", func(context.Context, string) (string, error) {
+		return "", errors.New("no role")
+	}, nil)
+	require.NoError(t, err)
+	_, err = c.Token(context.Background(), "caller", resource)
+	require.ErrorContains(t, err, "no role")
+	assert.False(t, exchange.IsRefused(err))
 }
 
 func issued(expiresIn int) func(int64) string {
@@ -49,10 +86,13 @@ func issued(expiresIn int) func(int64) string {
 }
 
 func TestAuthorization_ExchangesTheCallersToken(t *testing.T) {
-	c, _ := idp(t, http.StatusOK, issued(300))
-	got, err := c.Authorization(context.Background(), "Bearer caller", resource)
-	require.NoError(t, err)
-	assert.Equal(t, "Bearer inner-1", got)
+	c, calls := idp(t, http.StatusOK, issued(300))
+	for _, inbound := range []string{"Bearer caller", "DPoP caller"} {
+		got, err := c.Authorization(context.Background(), inbound, resource)
+		require.NoError(t, err)
+		assert.Equal(t, "Bearer inner-1", got, "a bearer token, whatever came in")
+	}
+	assert.EqualValues(t, 1, calls.Load())
 }
 
 func TestToken_RedirectDoesNotReplayTheCallersToken(t *testing.T) {
@@ -64,7 +104,7 @@ func TestToken_RedirectDoesNotReplayTheCallersToken(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := exchange.New(srv.URL, "tools", "s3cret", &http.Client{}).Token(context.Background(), "caller", resource)
+	_, err := client(t, srv.URL, &http.Client{}).Token(context.Background(), "caller", resource)
 	require.Error(t, err)
 	assert.False(t, exchange.IsRefused(err))
 	assert.False(t, leaked.Load())
@@ -98,7 +138,7 @@ func gated(t *testing.T) (c *exchange.Client, calls *atomic.Int64, arrived chan 
 		_, _ = fmt.Fprint(w, issued(300)(n))
 	}))
 	t.Cleanup(srv.Close)
-	return exchange.New(srv.URL, "tools", "s3cret", nil), calls, arrived, release
+	return client(t, srv.URL, nil), calls, arrived, release
 }
 
 func TestToken_ConcurrentCallersShareOneExchange(t *testing.T) {
@@ -181,8 +221,7 @@ func TestToken_OnlyTheCallersTokenIsRefused(t *testing.T) {
 	}
 }
 
-func TestAuthorization_NeedsABearer(t *testing.T) {
-	c := exchange.New("https://idp.invalid", "tools", "s3cret", nil)
-	_, err := c.Authorization(context.Background(), "Basic abc", resource)
+func TestAuthorization_NeedsAToken(t *testing.T) {
+	_, err := client(t, "https://idp.invalid", nil).Authorization(context.Background(), "Basic abc", resource)
 	assert.True(t, exchange.IsRefused(err))
 }

@@ -9,9 +9,9 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/internal/fakes"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/requestctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/fakes"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 )
 
 func TestRequestIDMiddlewareNormalizesUUIDs(t *testing.T) {

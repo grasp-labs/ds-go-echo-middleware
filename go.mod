@@ -1,10 +1,11 @@
-module github.com/grasp-labs/ds-go-echo-middleware/v3
+module github.com/grasp-labs/ds-go-echo-middleware/v4
 
 go 1.27.3
 
 require (
-	github.com/allegro/bigcache/v3 v3.2.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/aws/aws-sdk-go-v2 v1.48.2
+	github.com/aws/aws-sdk-go-v2/service/sts v1.53.2
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/grasp-labs/ds-event-stream-go-sdk v1.1.0
 	github.com/grasp-labs/ds-go-commonmodels/v3 v3.6.0
@@ -15,6 +16,12 @@ require (
 )
 
 require (
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.14 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.14 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.14 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.14 // indirect
+	github.com/aws/smithy-go v1.28.11 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect

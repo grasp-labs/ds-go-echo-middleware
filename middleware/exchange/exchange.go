@@ -2,7 +2,8 @@
 // to the platform service it calls next (RFC 8693), instead of passing the
 // caller's token on. The new token keeps the caller as its subject and names
 // this service in `act`. The service needs an `act` grant at the IdP for its
-// own resource id; see identity-server's Token-Exchange-Contract.
+// own resource id, and a workload identity to authenticate with; see
+// identity-server's Token-Exchange-Contract.
 package exchange
 
 import (
@@ -22,7 +23,8 @@ import (
 
 const (
 	grantType       = "urn:ietf:params:oauth:grant-type:token-exchange"
-	accessTokenType = "urn:ietf:params:oauth:token-type:access_token" //nolint:gosec // a URN, not a credential
+	accessTokenType = "urn:ietf:params:oauth:token-type:access_token"          //nolint:gosec // a URN, not a credential
+	assertionType   = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" //nolint:gosec // a URN, not a credential
 	tokenPath       = "/oauth/token/"
 	maxBody         = 64 << 10
 
@@ -34,13 +36,18 @@ const (
 	flightTimeout = 10 * time.Second
 )
 
+// Assertion returns a JWT that proves which workload this service is, issued
+// for audience by the platform it runs on (RFC 7523 §2.2): on AWS,
+// awsidentity.Assertion. The service stores no secret.
+type Assertion func(ctx context.Context, audience string) (string, error)
+
 // Client exchanges tokens at the IdP for one service. It is safe for
 // concurrent use; its zero value is not usable, use New.
 type Client struct {
-	tokenURL     string
-	clientID     string
-	clientSecret string
-	http         *http.Client
+	issuer    string
+	clientID  string
+	assertion Assertion
+	http      *http.Client
 
 	mu       sync.Mutex
 	reusable map[string]issued
@@ -59,21 +66,21 @@ type flight struct {
 	err   error
 }
 
-// New returns a Client for the IdP at issuer, authenticating as clientID.
-// A nil httpClient uses one with a 5 s timeout. Redirects are never followed:
-// a 307/308 would replay the caller's subject_token to another host.
-func New(issuer, clientID, clientSecret string, httpClient *http.Client) *Client {
+// New returns a Client for the IdP at issuer, authenticating as clientID with
+// its workload's assertion. A nil httpClient uses one with a 5 s timeout.
+// Redirects are never followed: a 307/308 would replay the caller's
+// subject_token to another host.
+func New(issuer, clientID string, assertion Assertion, httpClient *http.Client) (*Client, error) {
+	issuer = strings.TrimRight(issuer, "/")
+	if issuer == "" || clientID == "" || assertion == nil {
+		return nil, errors.New("exchange: issuer, client id and assertion are required")
+	}
 	hc := http.Client{Timeout: 5 * time.Second}
 	if httpClient != nil {
 		hc = *httpClient
 	}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{
-		tokenURL:     strings.TrimRight(issuer, "/") + tokenPath,
-		clientID:     clientID,
-		clientSecret: clientSecret,
-		http:         &hc,
-	}
+	return &Client{issuer: issuer, clientID: clientID, assertion: assertion, http: &hc}, nil
 }
 
 // RefusedError is the IdP refusing the caller's token: the caller, not the
@@ -86,25 +93,27 @@ func (e *RefusedError) Error() string { return "exchange: refused: " + e.Descrip
 // cannot import this package.
 func (e *RefusedError) TokenRejected() bool { return true }
 
-// Authorization turns an inbound Authorization header into one for resource.
+// Authorization turns an inbound Authorization header, Bearer or DPoP, into
+// one for resource. What it returns is a bearer token: it stays on the platform.
 func (c *Client) Authorization(ctx context.Context, authorization, resource string) (string, error) {
-	const p = "Bearer "
-	if len(authorization) < len(p) || !strings.EqualFold(authorization[:len(p)], p) {
-		return "", &RefusedError{Description: "no bearer token"}
+	scheme, inbound, _ := strings.Cut(authorization, " ")
+	if !strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "DPoP") {
+		return "", &RefusedError{Description: "no token"}
 	}
-	token, err := c.Token(ctx, strings.TrimSpace(authorization[len(p):]), resource)
+	token, err := c.Token(ctx, strings.TrimSpace(inbound), resource)
 	if err != nil {
 		return "", err
 	}
 	return "Bearer " + token, nil
 }
 
-// Token returns a token for resource acting for the subject of bearer. A token
-// is reused, per bearer and resource, until shortly before it expires, and
-// concurrent callers for the same pair share one exchange.
+// Token returns a token for resource acting for the subject of bearer: a
+// user, an app or an agent. A token is reused, per bearer and resource, until
+// shortly before it expires, and concurrent callers for the same pair share
+// one exchange.
 func (c *Client) Token(ctx context.Context, bearer, resource string) (string, error) {
 	if bearer == "" {
-		return "", &RefusedError{Description: "no bearer token"}
+		return "", &RefusedError{Description: "no token"}
 	}
 	key := reuseKey(bearer, resource)
 
@@ -149,20 +158,25 @@ func (c *Client) fly(ctx context.Context, key, bearer, resource string, f *fligh
 }
 
 func (c *Client) exchange(ctx context.Context, bearer, resource string) (string, time.Duration, error) {
-	form := url.Values{
-		"grant_type":         {grantType},
-		"subject_token":      {bearer},
-		"subject_token_type": {accessTokenType},
-		"resource":           {resource},
+	assertion, err := c.assertion(ctx, c.issuer)
+	if err != nil {
+		return "", 0, fmt.Errorf("exchange: workload assertion: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.tokenURL, strings.NewReader(form.Encode()))
+	form := url.Values{
+		"grant_type":            {grantType},
+		"subject_token":         {bearer},
+		"subject_token_type":    {accessTokenType},
+		"resource":              {resource},
+		"client_id":             {c.clientID},
+		"client_assertion_type": {assertionType},
+		"client_assertion":      {assertion},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.issuer+tokenPath, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", 0, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	// RFC 6749 §2.3.1: form-encode each part, then Basic.
-	req.SetBasicAuth(url.QueryEscape(c.clientID), url.QueryEscape(c.clientSecret))
 
 	resp, err := c.http.Do(req)
 	if err != nil {

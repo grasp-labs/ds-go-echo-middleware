@@ -27,6 +27,13 @@ type Context struct {
 	Rol []string `json:"rol"`           // Roles (array of strings)
 	Act *Actor   `json:"act,omitempty"` // Who acts for sub (exchanged tokens only)
 	Run *Run     `json:"run,omitempty"` // The agent's run (cls=agent only)
+	Cnf *Cnf     `json:"cnf,omitempty"` // The key the token is bound to (run token only)
+}
+
+// Cnf is the RFC 7800 `cnf` claim: the token is good only with a DPoP proof
+// from the key whose RFC 7638 thumbprint is JKT (RFC 9449 §6).
+type Cnf struct {
+	JKT string `json:"jkt"`
 }
 
 // Actor is the RFC 8693 §4.1 `act` claim: the party acting for the subject,
@@ -52,8 +59,10 @@ type Run struct {
 	OwnerID     string    `json:"owner_id,omitempty"`
 	Requester   string    `json:"requester"`
 	Accountable string    `json:"accountable"`
-	Posture     string    `json:"posture,omitempty"` // plan | execute (run token)
-	Fence       string    `json:"fence,omitempty"`   // hex SHA-256 of the fence (run token)
+	Posture     string    `json:"posture,omitempty"`  // plan | execute (run token)
+	Fence       string    `json:"fence,omitempty"`    // hex SHA-256 of the fence (run token)
+	ParentID    uuid.UUID `json:"parent_id,omitzero"` // the run that started this one
+	RootID      uuid.UUID `json:"root_id,omitzero"`   // the first run of the tree; set with ParentID
 }
 
 // UnmarshalJSON normalizes the `aud` claim, which per RFC 7519 §4.1.3 may be
@@ -136,8 +145,9 @@ func (c Context) Valid() error {
 	nbf := int64(c.Nbf)
 	iat := int64(c.Iat)
 
-	// Validate expiration (exp), allowing a small leeway for clock skew.
-	if exp != 0 && now > exp+clockSkewLeewaySeconds {
+	// Validate expiration (exp), allowing a small leeway for clock skew. A
+	// token without exp would never expire: it counts as expired.
+	if now > exp+clockSkewLeewaySeconds {
 		return errors.New("token has expired")
 	}
 
@@ -163,7 +173,8 @@ func (c Context) Valid() error {
 		return errors.New("invalid resource")
 	}
 
-	if c.Cls == "agent" && (c.Run == nil || c.Run.ID == uuid.Nil || c.Run.Accountable == "") {
+	if c.Cls == "agent" && (c.Run == nil || c.Run.ID == uuid.Nil || c.Run.Accountable == "" ||
+		(c.Run.ParentID == uuid.Nil) != (c.Run.RootID == uuid.Nil)) {
 		return errors.New("invalid run")
 	}
 

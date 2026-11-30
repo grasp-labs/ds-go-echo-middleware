@@ -8,7 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/requestctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 )
 
 // New returns an INFO-level JSON logger with request and job context.

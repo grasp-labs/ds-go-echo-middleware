@@ -10,11 +10,11 @@ import (
 	sdkmodels "github.com/grasp-labs/ds-event-stream-go-sdk/models"
 	"github.com/grasp-labs/ds-go-commonmodels/v3/commonmodels/enum/status"
 
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/internal/utils"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/adapters"
-	ctx "github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/claims"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/interfaces"
-	"github.com/grasp-labs/ds-go-echo-middleware/v3/middleware/requestctx"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/utils"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/adapters"
+	ctx "github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/claims"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/interfaces"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 )
 
 // UsageMiddleware reports usage to Kafka unless the handler returns an error or HTTP status >= 400.
