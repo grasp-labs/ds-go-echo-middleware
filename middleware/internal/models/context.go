@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
@@ -20,10 +21,39 @@ type Context struct {
 	Iat float64   `json:"iat"` // Issued At
 	Jti uuid.UUID `json:"jti"` // JWT id claim provides a unique identifier for the JWT.
 	// Custom claims
-	Ver string   `json:"ver"` // Version
-	Cls string   `json:"cls"` // Classification (user or app)
-	Rsc string   `json:"rsc"` // Resource (tenantId:tenantName)
-	Rol []string `json:"rol"` // Roles (array of strings)
+	Ver string   `json:"ver"`           // Version
+	Cls string   `json:"cls"`           // Classification (user, app or agent)
+	Rsc string   `json:"rsc"`           // Resource (tenantId:tenantName)
+	Rol []string `json:"rol"`           // Roles (array of strings)
+	Act *Actor   `json:"act,omitempty"` // Who acts for sub (exchanged tokens only)
+	Run *Run     `json:"run,omitempty"` // The agent's run (cls=agent only)
+}
+
+// Actor is the RFC 8693 §4.1 `act` claim: the party acting for the subject,
+// nesting the actor before it.
+type Actor struct {
+	Sub string `json:"sub"`
+	Act *Actor `json:"act,omitempty"`
+}
+
+// Chain lists the actors, the current one first.
+func (a *Actor) Chain() []string {
+	var subs []string
+	for ; a != nil; a = a.Act {
+		subs = append(subs, a.Sub)
+	}
+	return subs
+}
+
+// Run is an agent token's run.
+type Run struct {
+	ID          uuid.UUID `json:"id"`
+	Version     int       `json:"version"`
+	OwnerID     string    `json:"owner_id,omitempty"`
+	Requester   string    `json:"requester"`
+	Accountable string    `json:"accountable"`
+	Posture     string    `json:"posture,omitempty"` // plan | execute (run token)
+	Fence       string    `json:"fence,omitempty"`   // hex SHA-256 of the fence (run token)
 }
 
 // UnmarshalJSON normalizes the `aud` claim, which per RFC 7519 §4.1.3 may be
@@ -83,6 +113,16 @@ func (c Context) Repr(input string) string {
 	return b.String()
 }
 
+// jwt.Claims. Time getters return nil: exp/nbf/iat are enforced by Valid with
+// clock-skew leeway, which jwt runs through Validate.
+func (c Context) GetExpirationTime() (*jwt.NumericDate, error) { return nil, nil }
+func (c Context) GetNotBefore() (*jwt.NumericDate, error)      { return nil, nil }
+func (c Context) GetIssuedAt() (*jwt.NumericDate, error)       { return nil, nil }
+func (c Context) GetIssuer() (string, error)                   { return c.Iss, nil }
+func (c Context) GetSubject() (string, error)                  { return c.Sub, nil }
+func (c Context) GetAudience() (jwt.ClaimStrings, error)       { return c.Aud, nil }
+func (c Context) Validate() error                              { return c.Valid() }
+
 // clockSkewLeewaySeconds is the tolerance applied to exp/nbf/iat to absorb
 // small clock differences between the IdP and this service (contract: ≤ 60s).
 const clockSkewLeewaySeconds = 30
@@ -124,6 +164,10 @@ func (c Context) Valid() error {
 	_, err := uuid.Parse(rsc[0])
 	if err != nil {
 		return errors.New("invalid resource")
+	}
+
+	if c.Cls == "agent" && (c.Run == nil || c.Run.ID == uuid.Nil || c.Run.Accountable == "") {
+		return errors.New("invalid run")
 	}
 
 	return nil

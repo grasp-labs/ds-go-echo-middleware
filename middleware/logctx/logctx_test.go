@@ -191,6 +191,25 @@ func TestNewLeavesGlobalLoggersUnchanged(t *testing.T) {
 	require.Equal(t, defaultWriter, log.Writer())
 }
 
+func TestContextAddsActorsAndAgentRun(t *testing.T) {
+	var output bytes.Buffer
+	ctx := requestctx.SetPrincipal(t.Context(), requestctx.Principal{
+		Kind: requestctx.KindAgent,
+		ID:   "7c1d2a4e-5f60-4b8a-9c3d-1e2f3a4b5c6d",
+		Act:  &claims.Actor{Sub: "ai-gateway", Act: &claims.Actor{Sub: "agent-dispatcher"}},
+		Run:  &claims.Run{ID: uuid.MustParse("0f6b1e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b")},
+	})
+	New(&output).InfoContext(ctx, "tool call")
+	testlog.Equal(t, `[{
+		"level": "INFO",
+		"msg": "tool call",
+		"cls": "agent",
+		"principal_id": "7c1d2a4e-5f60-4b8a-9c3d-1e2f3a4b5c6d",
+		"act": ["ai-gateway", "agent-dispatcher"],
+		"agent_run_id": "0f6b1e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+	}]`, testlog.Read(t, &output))
+}
+
 func TestContextDoesNotDuplicateExplicitPrincipal(t *testing.T) {
 	var output bytes.Buffer
 	ctx := requestctx.SetPrincipal(t.Context(), requestctx.Principal{

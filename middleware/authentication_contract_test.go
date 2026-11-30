@@ -7,10 +7,11 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -33,6 +34,8 @@ type tokenOpts struct {
 	exp time.Time
 	nbf time.Time
 	iat time.Time
+	act map[string]any // nil omits the claim
+	run map[string]any // nil omits the claim
 }
 
 func mintToken(t *testing.T, priv *rsa.PrivateKey, o tokenOpts) string {
@@ -70,6 +73,12 @@ func mintToken(t *testing.T, priv *rsa.PrivateKey, o tokenOpts) string {
 	if o.cls != "" {
 		claims["cls"] = o.cls
 	}
+	if o.act != nil {
+		claims["act"] = o.act
+	}
+	if o.run != nil {
+		claims["run"] = o.run
+	}
 
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	if o.kid != "" {
@@ -100,11 +109,17 @@ func newAuthApp(t *testing.T, pubPEM, issuer string, opts ...middleware.AuthOpti
 		if !ok {
 			return c.NoContent(http.StatusInternalServerError)
 		}
-		return c.JSON(http.StatusOK, map[string]string{
+		body := map[string]string{
 			"kind":   p.Kind,
 			"id":     p.ID,
 			"tenant": p.TenantID.String(),
-		})
+			"act":    strings.Join(p.Act.Chain(), ","),
+		}
+		if p.Run != nil {
+			body["run"] = p.Run.ID.String()
+			body["accountable"] = p.Run.Accountable
+		}
+		return c.JSON(http.StatusOK, body)
 	})
 	return e
 }
@@ -152,6 +167,77 @@ func TestAuthN_RejectsMissingCls(t *testing.T) {
 	tok := mintToken(t, priv, tokenOpts{cls: ""}) // no cls claim
 	rec := doGet(t, e, "/protected/", tok)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+// ---------- agent ----------
+
+func agentToken(t *testing.T, priv *rsa.PrivateKey, aud []string, run map[string]any) string {
+	t.Helper()
+	return mintToken(t, priv, tokenOpts{
+		cls: "agent",
+		sub: uuid.New().String(),
+		aud: aud,
+		act: map[string]any{"sub": "ai-gateway", "act": map[string]any{"sub": "agent-dispatcher"}},
+		run: run,
+	})
+}
+
+func testRun() map[string]any {
+	return map[string]any{
+		"id":          uuid.New().String(),
+		"version":     3,
+		"requester":   "kari@acme.no",
+		"accountable": "kari@acme.no",
+	}
+}
+
+func TestAuthN_AcceptsAgentAddressedToThisService(t *testing.T) {
+	priv, pubPEM, err := fakes.GenerateRSAPairPEM()
+	require.NoError(t, err)
+	e := newAuthApp(t, pubPEM, testIssuer,
+		middleware.WithAudience(testResource),
+		middleware.WithSharedAudience(testSharedAudience),
+	)
+
+	run := testRun()
+	rec := doGet(t, e, "/me", agentToken(t, priv, []string{testResource}, run))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "agent", body["kind"])
+	assert.Equal(t, "ai-gateway,agent-dispatcher", body["act"])
+	assert.Equal(t, run["id"], body["run"])
+	assert.Equal(t, "kari@acme.no", body["accountable"])
+}
+
+func TestAuthN_RejectsAgentNotAddressedToThisService(t *testing.T) {
+	priv, pubPEM, err := fakes.GenerateRSAPairPEM()
+	require.NoError(t, err)
+	shared := []middleware.AuthOption{
+		middleware.WithAudience(testResource),
+		middleware.WithSharedAudience(testSharedAudience),
+	}
+
+	cases := map[string]struct {
+		opts []middleware.AuthOption
+		aud  []string
+		run  map[string]any
+	}{
+		"shared audience":    {shared, []string{testSharedAudience}, testRun()},
+		"another service":    {shared, []string{"https://grasp-daas.com/api/other/v1"}, testRun()},
+		"no run":             {shared, []string{testResource}, nil},
+		"empty run":          {shared, []string{testResource}, map[string]any{"version": 1}},
+		"audience unchecked": {nil, []string{testResource}, testRun()},
+		"shared only":        {[]middleware.AuthOption{middleware.WithSharedAudience(testSharedAudience)}, []string{testSharedAudience}, testRun()},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newAuthApp(t, pubPEM, testIssuer, tc.opts...)
+			rec := doGet(t, e, "/protected/", agentToken(t, priv, tc.aud, tc.run))
+			assert.Equal(t, http.StatusUnauthorized, rec.Code)
+		})
+	}
 }
 
 // ---------- issuer ----------
