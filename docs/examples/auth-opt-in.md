@@ -129,15 +129,18 @@ func handler(c echo.Context) error {
 		return echo.ErrUnauthorized
 	}
 
-	// p.Kind is "user" or "app"; branch only for human-only / machine-only routes.
+	// Branch on p.Kind only for routes limited to some kinds.
 	switch p.Kind {
 	case requestctx.KindUser:
 		// p.ID is the user's email
 	case requestctx.KindApp:
 		// p.ID is the app's client_id
+	case requestctx.KindAgent:
+		// p.ID is the agent's id; p.Run is its run. Accepted only with WithAudience.
 	}
 
-	// p.TenantID (uuid), p.Roles ([]string, advisory), p.JTI (uuid) also available.
+	// p.TenantID (uuid), p.Roles ([]string, advisory), p.JTI (uuid) also available,
+	// and p.Act (who acts for p.ID) on exchanged tokens.
 	_ = p.TenantID
 	return c.NoContent(http.StatusOK)
 }

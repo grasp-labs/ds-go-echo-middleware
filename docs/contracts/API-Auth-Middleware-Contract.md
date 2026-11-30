@@ -25,14 +25,16 @@ set:
 | Claim | Type | Meaning |
 | ----- | ---- | ------- |
 | `iss` | string | `https://auth.grasp-daas.com` (per env) — **must** match your env issuer |
-| `sub` | string | **identity**: user **email** if `cls=user`, app **client_id** if `cls=app` |
-| `cls` | string | `"user"` or `"app"` — principal *kind* (see §3) |
+| `sub` | string | **identity**: user **email** if `cls=user`, app **client_id** if `cls=app`, agent **id** (UUID) if `cls=agent` |
+| `cls` | string | `"user"`, `"app"` or `"agent"` — principal *kind* (see §3) |
 | `rsc` | string | `"<tenant_id>:<tenant_name>"` — **tenant binding** (parse the UUID before the first `:`) |
 | `aud` | string or string[] | intended audience(s) — see §4 |
 | `rol` | string[] | coarse flags: subset of `root`/`staff`/`superuser` (**not** permissions) |
 | `exp`/`nbf`/`iat` | int | standard time bounds |
 | `jti` | string | unique token id |
 | `ver` | string | claim-schema version (`2.0.0`) |
+| `act` | object | *exchanged tokens only*: the service acting for `sub`, `{"sub": <client_id>, "act": <prior actor>?}` (RFC 8693 §4.1) |
+| `run` | object | *agent tokens only*: the run — `id`, `version`, `requester`, `accountable`, and optionally `owner_id`, `posture`, `fence` |
 
 > **The IdP asserts identity, not permission.** It tells you *who* (`sub`),
 > *which tenant* (`rsc`), and *what kind* (`cls`). Your service resolves
@@ -78,9 +80,11 @@ flowchart TD
     T[Verified token] --> C{cls?}
     C -- user --> U[principal.kind = user<br/>id = sub = email]
     C -- app --> A[principal.kind = app<br/>id = sub = client_id]
+    C -- agent --> G[principal.kind = agent<br/>id = sub = agent id]
     C -- other/missing --> X[401 invalid_token]
     U --> TEN[tenant_id = parse rsc]
     A --> TEN
+    G --> TEN
     TEN --> ENT[entitlement: groups/permissions for sub in tenant_id]
     ENT --> DEC{permitted?}
     DEC -- yes --> OK[allow]
@@ -91,8 +95,13 @@ flowchart TD
 | ------ | --------- | -------------- | --------------- |
 | `user` | email | a human (interactive login, auth-code, refresh) | act as that human within their tenant |
 | `app`  | client_id | a machine app acting **for its owner** | act as that app's owner within the owner's tenant |
+| `agent` | agent id (UUID) | an agent run, via a platform service | act as the agent, never beyond what `run.accountable` may do |
 
-Both are tenant-bound identically (`rsc`). The entitlement decision is the same
+An agent token is accepted only when audience is enforced and `aud` names this
+service's own resource id — never by the shared audience — and it carries
+`run`. Expose `act` and `run` on the principal; log the `act` chain.
+
+All are tenant-bound identically (`rsc`). The entitlement decision is the same
 shape — "which groups does `sub` belong to in this tenant?" — so most code paths
 don't branch on `cls`; you branch only when a route is *human-only* or
 *machine-only*.
@@ -369,7 +378,7 @@ fn middleware(request):
 
 - [ ] Verify RS256 by `kid` from live JWKS; survive rotation (rotation contract).
 - [ ] Enforce `iss` and `exp`/`nbf` (≤ 60 s skew) always.
-- [ ] Parse `cls`; accept **both** `user` and `app`; reject anything else (401).
+- [ ] Parse `cls`; accept `user`, `app` and `agent` (§3); reject anything else (401).
 - [ ] Normalize principal `{kind, id=sub, tenant_id=rsc.split(":")[0], roles}`.
 - [ ] Scope all data/authz to `tenant_id`; cross-tenant impossible from token.
 - [ ] Audience: register `AUTH_RESOURCE_ID` on the IdP allowlist, have clients

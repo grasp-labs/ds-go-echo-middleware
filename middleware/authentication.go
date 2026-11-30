@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -184,7 +184,7 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 				return false, WrapErr(c, "unauthorized")
 			}
 
-			// Reject any unrecognized principal kind (cls must be user|app).
+			// Reject any unrecognized principal kind (cls must be user|app|agent).
 			if !requestctx.ValidKind(claims.Cls) {
 				logger.Error(c.Request().Context(), "token has invalid cls: %q", claims.Cls)
 				return false, WrapErr(c, "unauthorized")
@@ -200,6 +200,14 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 					logger.Error(c.Request().Context(), "token aud %v missing resource %q / shared %q", claims.Aud, ac.audience, ac.sharedAudience)
 					return false, WrapErr(c, "unauthorized")
 				}
+			}
+
+			// An agent's token is good only at the service its aud names: never by
+			// the shared audience, never where the audience is unchecked.
+			if claims.Cls == requestctx.KindAgent &&
+				(ac.audience == "" || !slices.Contains(claims.Aud, ac.audience)) {
+				logger.Error(c.Request().Context(), "agent token aud %v does not name resource %q", claims.Aud, ac.audience)
+				return false, WrapErr(c, "unauthorized")
 			}
 
 			// Build the normalized principal (kind/id/tenant/roles/jti).
@@ -228,6 +236,21 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 				message = &val
 			}
 
+			payload := map[string]any{
+				"subject":     claims.Sub,
+				"cls":         principal.Kind,
+				"jti":         claims.Jti.String(),
+				"tenant_id":   principal.TenantID.String(),
+				"path":        c.Path(),
+				"user_agent":  c.Request().UserAgent(),
+				"remote_addr": c.Request().RemoteAddr,
+			}
+			if claims.Act != nil {
+				payload["act"] = claims.Act.Chain()
+			}
+			if claims.Run != nil {
+				payload["agent_run_id"] = claims.Run.ID.String()
+			}
 			event := sdkmodels.EventJson{
 				Id:          uuid.New(),
 				TenantId:    principal.TenantID,
@@ -237,15 +260,7 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 				EventSource: utils.CreateServicePrincipleID(cfg),
 				Timestamp:   time.Now().UTC(),
 				Message:     message,
-				Payload: &map[string]any{
-					"subject":     claims.Sub,
-					"cls":         principal.Kind,
-					"jti":         claims.Jti.String(),
-					"tenant_id":   principal.TenantID.String(),
-					"path":        c.Path(),
-					"user_agent":  c.Request().UserAgent(),
-					"remote_addr": c.Request().RemoteAddr,
-				},
+				Payload:     &payload,
 			}
 
 			sendEventAsync(ctx, producer, logger, topic, event, "login.success")

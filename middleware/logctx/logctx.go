@@ -62,6 +62,12 @@ func (h contextHandler) Handle(ctx context.Context, record slog.Record) error {
 			if principal.ID != "" {
 				addContextAttr(&record, slog.String("principal_id", principal.ID))
 			}
+			if principal.Act != nil {
+				addContextAttr(&record, slog.Any("act", principal.Act.Chain()))
+			}
+			if principal.Run != nil {
+				addContextAttr(&record, slog.String("agent_run_id", principal.Run.ID.String()))
+			}
 		}
 	}
 	return h.Handler.Handle(ctx, record)
