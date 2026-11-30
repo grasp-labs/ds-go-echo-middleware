@@ -169,6 +169,20 @@ func TestAuthN_RejectsMissingCls(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
+func TestAuthN_AcceptsTenantNameWithColon(t *testing.T) {
+	priv, pubPEM, err := fakes.GenerateRSAPairPEM()
+	require.NoError(t, err)
+	e := newAuthApp(t, pubPEM, testIssuer)
+
+	tenant := uuid.New()
+	rec := doGet(t, e, "/me", mintToken(t, priv, tokenOpts{cls: "user", rsc: tenant.String() + ":Acme: Oslo"}))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, tenant.String(), body["tenant"])
+}
+
 // ---------- agent ----------
 
 func agentToken(t *testing.T, priv *rsa.PrivateKey, aud []string, run map[string]any) string {

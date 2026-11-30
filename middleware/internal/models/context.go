@@ -88,19 +88,21 @@ func (c *Context) UnmarshalJSON(data []byte) error {
 }
 
 func (c Context) GetTenantId() (uuid.UUID, error) {
-	parts := strings.Split(c.Rsc, ":")
-	if len(parts) < 2 || parts[0] == "" {
+	id, _, ok := strings.Cut(c.Rsc, ":")
+	if !ok || id == "" {
 		return uuid.Nil, errors.New("rsc field is empty or malformed")
 	}
-	tenantId, err := uuid.Parse(parts[0])
+	tenantId, err := uuid.Parse(id)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("error parsing tenant ID: %w", err)
 	}
 	return tenantId, nil
 }
 
+// GetTenantName returns rsc after its first ':'; tenant names may contain ':'.
 func (c Context) GetTenantName() string {
-	return strings.Split(c.Rsc, ":")[1]
+	_, name, _ := strings.Cut(c.Rsc, ":")
+	return name
 }
 
 func (c Context) Repr(input string) string {
@@ -157,12 +159,7 @@ func (c Context) Valid() error {
 	}
 
 	// Validate resource (rsc)
-	rsc := strings.Split(c.Rsc, ":")
-	if len(rsc) != 2 {
-		return errors.New("invalid resource")
-	}
-	_, err := uuid.Parse(rsc[0])
-	if err != nil {
+	if _, err := c.GetTenantId(); err != nil {
 		return errors.New("invalid resource")
 	}
 
