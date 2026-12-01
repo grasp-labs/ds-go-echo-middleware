@@ -44,7 +44,7 @@ func TestAuditMiddleware_BasicFlow(t *testing.T) {
 	e.POST("/api/audit/v1/", func(c echo.Context) error {
 		resourceUUID := uuid.New()
 		userCtx := fakes.NewTestUserContext("user@email.com", resourceUUID.String()+":MockName")
-		c.Set("userContext", userCtx)
+		signIn(c, userCtx)
 		return c.JSON(http.StatusCreated, map[string]string{"status": "ok"})
 	})
 
@@ -120,7 +120,7 @@ func TestAuditMiddleware_NonJSON_DoesNotDrainBody(t *testing.T) {
 		// Satisfy GetTenantId(): use the same format as your JSON test
 		tenantUUID := uuid.New()
 		userCtx := fakes.NewTestUserContext("binary@user.com", tenantUUID.String()+":MockName")
-		c.Set("userContext", userCtx)
+		signIn(c, userCtx)
 
 		data, err := io.ReadAll(c.Request().Body)
 		if err != nil {
@@ -181,7 +181,7 @@ func TestAuditMiddleware_WrappedWriterFlushes(t *testing.T) {
 
 	var isFlusher bool
 	e.GET("/stream", func(c echo.Context) error {
-		c.Set("userContext", fakes.NewTestUserContext("user@email.com", uuid.New().String()+":MockName"))
+		signIn(c, fakes.NewTestUserContext("user@email.com", uuid.New().String()+":MockName"))
 		f, ok := c.Response().Writer.(http.Flusher)
 		isFlusher = ok
 		c.Response().WriteHeader(http.StatusOK)
@@ -213,7 +213,7 @@ func TestAuditMiddleware_SuccessResponse_NoResponseBody(t *testing.T) {
 	e.POST("/api/audit/v1/", func(c echo.Context) error {
 		resourceUUID := uuid.New()
 		userCtx := fakes.NewTestUserContext("user@email.com", resourceUUID.String()+":MockName")
-		c.Set("userContext", userCtx)
+		signIn(c, userCtx)
 		return c.JSON(http.StatusCreated, map[string]string{"status": "ok"})
 	})
 
@@ -272,7 +272,7 @@ func TestAuditMiddleware_ErrorResponse_CapturesResponseBody(t *testing.T) {
 	e.POST("/api/audit/v1/error", func(c echo.Context) error {
 		resourceUUID := uuid.New()
 		userCtx := fakes.NewTestUserContext("user@email.com", resourceUUID.String()+":MockName")
-		c.Set("userContext", userCtx)
+		signIn(c, userCtx)
 
 		return c.JSON(http.StatusBadRequest, map[string]string{
 			"error": "validation failed",
@@ -343,7 +343,7 @@ func runAudit(t *testing.T, body []byte, status int, opts ...middleware.AuditOpt
 
 	var seen []byte
 	e.POST("/query/", func(c echo.Context) error {
-		c.Set("userContext", fakes.NewTestUserContext("user@email.com", uuid.New().String()+":MockName"))
+		signIn(c, fakes.NewTestUserContext("user@email.com", uuid.New().String()+":MockName"))
 		seen, _ = io.ReadAll(c.Request().Body)
 		return c.JSONBlob(status, seen)
 	})
@@ -390,7 +390,7 @@ func TestAuditMiddleware_ServerError_CapturesResponseBody(t *testing.T) {
 	e.GET("/api/server-error", func(c echo.Context) error {
 		resourceUUID := uuid.New()
 		userCtx := fakes.NewTestUserContext("user@email.com", resourceUUID.String()+":MockName")
-		c.Set("userContext", userCtx)
+		signIn(c, userCtx)
 
 		return c.JSON(http.StatusInternalServerError, map[string]string{
 			"error": "database connection failed",

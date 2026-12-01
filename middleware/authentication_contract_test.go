@@ -386,6 +386,31 @@ func TestAuthN_ActorIsTheServiceThatActs(t *testing.T) {
 	assert.Equal(t, "app:tools", body["actor"])
 }
 
+// ---------- audit and usage ----------
+
+func TestAuthN_AnAuthenticatedRequestIsAuditedAndReported(t *testing.T) {
+	issuer := newIDP(t)
+	cfg := fakes.NewConfig("dp", "core", "test-svc", "v0.0.1", uuid.New(), 512)
+	cfg.SetIssuer(issuer)
+	logger := &fakes.MockLogger{}
+	audit, usage := &fakes.MockProducer{}, &fakes.MockProducer{}
+
+	authMW, err := middleware.AuthenticationMiddleware(cfg, logger, &adapters.ProducerAdapter{Producer: &fakes.MockProducer{}}, "ds.test.v1")
+	require.NoError(t, err)
+	e := echo.New()
+	e.Use(
+		authMW,
+		middleware.AuditMiddleware(cfg, logger, &adapters.ProducerAdapter{Producer: audit}, "audit"),
+		middleware.UsageMiddleware(cfg, logger, &adapters.ProducerAdapter{Producer: usage}, "usage"),
+	)
+	e.GET("/protected/", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+
+	rec := doGet(t, e, "/protected/", mintToken(t, issuer, tokenOpts{}))
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.True(t, audit.WaitForSend(time.Second), "an authenticated request is audited")
+	assert.True(t, usage.WaitForSend(time.Second), "an authenticated request reports usage")
+}
+
 // ---------- agent ----------
 
 func TestAuthN_AcceptsAgent(t *testing.T) {

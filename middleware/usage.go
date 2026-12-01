@@ -12,7 +12,6 @@ import (
 
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/utils"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/adapters"
-	ctx "github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/claims"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/interfaces"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 )
@@ -30,9 +29,9 @@ func UsageMiddleware(cfg interfaces.Config, logger interfaces.Logger, producer *
 				return callErr
 			}
 
-			// Retrieve user context
-			claims, ok := c.Get("userContext").(*ctx.Context)
-			if !ok || claims == nil {
+			// The claims AuthenticationMiddleware left on the request
+			claims := requestctx.GetUserContext(c.Request().Context())
+			if claims == nil {
 				logger.Error(request.Context(), "Missing or invalid userContext")
 				// If usercontext is invalid (any scenario) - eject
 				return WrapErr(c, "unauthorized")

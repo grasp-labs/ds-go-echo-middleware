@@ -17,7 +17,15 @@ import (
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/fakes"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/adapters"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/claims"
+	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 )
+
+// signIn leaves claims on the request where AuthenticationMiddleware does.
+func signIn(c echo.Context, user *claims.Context) {
+	r := c.Request()
+	c.SetRequest(r.WithContext(requestctx.SetUserContext(r.Context(), user)))
+}
 
 func TestUsageMiddleware_BasicFlow(t *testing.T) {
 	e := echo.New()
@@ -39,7 +47,7 @@ func TestUsageMiddleware_BasicFlow(t *testing.T) {
 	e.POST("/api/usage/v1/", func(c echo.Context) error {
 		resourceUUID := uuid.New()
 		userCtx := fakes.NewTestUserContext("user@email.com", resourceUUID.String()+":MockName")
-		c.Set("userContext", userCtx)
+		signIn(c, userCtx)
 
 		// Simulate some response data to measure response size
 		responseData := map[string]interface{}{
@@ -259,7 +267,7 @@ func TestUsageMiddleware_ResponseOutcome(t *testing.T) {
 				Producer: producer,
 			}, "usage"))
 			e.GET("/", func(c echo.Context) error {
-				c.Set("userContext", fakes.NewTestUserContext("user@example.com", uuid.NewString()+":Test"))
+				signIn(c, fakes.NewTestUserContext("user@example.com", uuid.NewString()+":Test"))
 				if tt.status != 0 {
 					if err := c.NoContent(tt.status); err != nil {
 						return err

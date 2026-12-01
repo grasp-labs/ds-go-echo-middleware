@@ -15,7 +15,6 @@ import (
 	sdkmodels "github.com/grasp-labs/ds-event-stream-go-sdk/models"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/internal/utils"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/adapters"
-	ctx "github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/claims"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/interfaces"
 	"github.com/grasp-labs/ds-go-echo-middleware/v4/middleware/requestctx"
 )
@@ -151,9 +150,9 @@ func AuditMiddleware(cfg interfaces.Config, logger interfaces.Logger, producer *
 				}
 			}
 
-			// Resolve user context
-			claims, ok := c.Get("userContext").(*ctx.Context)
-			if !ok || claims == nil {
+			// The claims AuthenticationMiddleware left on the request
+			claims := requestctx.GetUserContext(c.Request().Context())
+			if claims == nil {
 				// If userContext is wrong (any scenario) - eject
 				return echo.ErrUnauthorized
 			}
