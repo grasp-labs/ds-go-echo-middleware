@@ -259,6 +259,22 @@ func TestAuthN_RejectsToken(t *testing.T) {
 	}
 }
 
+func TestAuthN_ARefusedCallerIsLoggedAsAWarning(t *testing.T) {
+	cfg := fakes.NewConfig("dp", "core", "test-svc", "v0.0.1", uuid.New(), 512)
+	cfg.SetIssuer(newIDP(t))
+	logger := &fakes.MockLogger{}
+	authMW, err := middleware.AuthenticationMiddleware(cfg, logger, &adapters.ProducerAdapter{Producer: &fakes.MockProducer{}}, "ds.test.v1")
+	require.NoError(t, err)
+	e := echo.New()
+	e.Use(authMW)
+	e.GET("/protected/", func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+
+	assert.Equal(t, http.StatusUnauthorized, doGet(t, e, "/protected/", "").Code)
+	_, warning, failure := logger.Levels()
+	assert.True(t, warning)
+	assert.False(t, failure, "a refused caller is not a failure of the service")
+}
+
 func TestAuthN_PreflightCarriesNoToken(t *testing.T) {
 	e := newAuthApp(t, newIDP(t))
 	rec := httptest.NewRecorder()

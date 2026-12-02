@@ -12,6 +12,11 @@ type MockLogger struct {
 	lastMsg       string
 }
 
+// Levels reports which levels were logged at.
+func (l *MockLogger) Levels() (info, warning, err bool) {
+	return l.infoCalled, l.warningCalled, l.errorCalled
+}
+
 func (l *MockLogger) Info(ctx context.Context, format string, args ...any) {
 	l.infoCalled = true
 	l.lastMsg = fmt.Sprintf(format, args...)
