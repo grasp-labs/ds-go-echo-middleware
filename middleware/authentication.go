@@ -91,11 +91,12 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 			claims, principal, err := a.authenticate(r)
 			if errors.Is(err, errProofBudget) {
 				// The token and the proof are good: the caller is to slow down.
-				logger.Error(r.Context(), "Authentication refused: %v", err)
+				logger.Warning(r.Context(), "Authentication refused: %v", err)
 				return echo.ErrTooManyRequests
 			}
 			if err != nil {
-				logger.Error(r.Context(), "Authentication failed: %v", err)
+				// A refused caller is not a failure of the service.
+				logger.Warning(r.Context(), "Authentication failed: %v", err)
 				challenge := ids.challenge(r)
 				if proof, ok := errors.AsType[*dpopError](err); ok {
 					challenge = fmt.Sprintf("DPoP algs=%q, error=%q", dpopAlg, proof.code)
