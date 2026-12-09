@@ -89,6 +89,17 @@ case err != nil:
 req.Header.Set("Authorization", authorization)
 ```
 
+A call that queues work asks for a long token, so that the callee can still
+act for the caller when the work runs:
+
+```go
+authorization, err := tokens.LongAuthorization(ctx, c.Request().Header.Get("Authorization"), fetchResourceID)
+```
+
+It is good for up to 15 minutes, never past the caller's login or run, and is
+exchanged on every call. The service's grant must issue long tokens
+(Token-Exchange-Contract §3.1). Use it for that call alone.
+
 The task role needs `sts:GetWebIdentityToken` for the IdP's issuer, and the
 client needs a workload identity and an `act` grant at the IdP that lists the
 callee: `identity-server`'s `docs/walkthrough/Add-A-Platform-Service.md`.
