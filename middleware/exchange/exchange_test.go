@@ -191,6 +191,47 @@ func TestToken_ShortLivedTokenIsNotReused(t *testing.T) {
 	assert.EqualValues(t, 2, calls.Load())
 }
 
+// A long token is asked for by name and on every call; the reusable token
+// for the same caller is another one.
+func TestLongToken_IsAskedForOnEveryCall(t *testing.T) {
+	var lifetimes []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, r.ParseForm())
+		lifetimes = append(lifetimes, r.PostForm.Get("lifetime"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"access_token":"inner-%d","token_type":"Bearer","expires_in":900}`, len(lifetimes))
+	}))
+	t.Cleanup(srv.Close)
+	c, ctx := client(t, srv.URL, nil), context.Background()
+
+	short, err := c.Token(ctx, "caller", resource)
+	require.NoError(t, err)
+	long, err := c.LongAuthorization(ctx, "DPoP caller", resource)
+	require.NoError(t, err)
+	again, err := c.LongToken(ctx, "caller", resource)
+	require.NoError(t, err)
+	reused, err := c.Token(ctx, "caller", resource)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"", "long", "long"}, lifetimes)
+	assert.Equal(t, []string{"inner-1", "Bearer inner-2", "inner-3", "inner-1"}, []string{short, long, again, reused})
+}
+
+// A grant that issues no long tokens is this service's configuration.
+func TestLongToken_OnlyTheCallersTokenIsRefused(t *testing.T) {
+	c, _ := idp(t, http.StatusBadRequest, func(int64) string {
+		return `{"error":"unauthorized_client","error_description":"This grant issues no long tokens."}`
+	})
+	_, err := c.LongToken(context.Background(), "caller", resource)
+	require.ErrorContains(t, err, "no long tokens")
+	assert.False(t, exchange.IsRefused(err))
+
+	_, err = c.LongAuthorization(context.Background(), "Basic abc", resource)
+	assert.True(t, exchange.IsRefused(err))
+	_, err = c.LongToken(context.Background(), "", resource)
+	assert.True(t, exchange.IsRefused(err))
+}
+
 func TestToken_RefusedCallerToken(t *testing.T) {
 	c, _ := idp(t, http.StatusBadRequest, func(int64) string {
 		return `{"error":"invalid_request","error_description":"The subject_token is invalid."}`

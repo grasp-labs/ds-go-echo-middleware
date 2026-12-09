@@ -96,15 +96,24 @@ func (e *RefusedError) TokenRejected() bool { return true }
 // Authorization turns an inbound Authorization header, Bearer or DPoP, into
 // one for resource. What it returns is a bearer token: it stays on the platform.
 func (c *Client) Authorization(ctx context.Context, authorization, resource string) (string, error) {
+	return authorizationWith(ctx, authorization, resource, c.Token)
+}
+
+// LongAuthorization is Authorization with a long token: see LongToken.
+func (c *Client) LongAuthorization(ctx context.Context, authorization, resource string) (string, error) {
+	return authorizationWith(ctx, authorization, resource, c.LongToken)
+}
+
+func authorizationWith(ctx context.Context, authorization, resource string, token func(context.Context, string, string) (string, error)) (string, error) {
 	scheme, inbound, _ := strings.Cut(authorization, " ")
 	if !strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "DPoP") {
 		return "", &RefusedError{Description: "no token"}
 	}
-	token, err := c.Token(ctx, strings.TrimSpace(inbound), resource)
+	t, err := token(ctx, strings.TrimSpace(inbound), resource)
 	if err != nil {
 		return "", err
 	}
-	return "Bearer " + token, nil
+	return "Bearer " + t, nil
 }
 
 // Token returns a token for resource acting for the subject of bearer: a
@@ -141,10 +150,23 @@ func (c *Client) Token(ctx context.Context, bearer, resource string) (string, er
 	}
 }
 
+// LongToken is Token for the call that queues work: the callee keeps the
+// token until the work runs. A long token is good for up to 15 minutes, past
+// the caller's own but never past the login or the run it began with. The
+// service's grant must issue long tokens. It is exchanged on every call: a
+// reused one would have less time left than the work needs.
+func (c *Client) LongToken(ctx context.Context, bearer, resource string) (string, error) {
+	if bearer == "" {
+		return "", &RefusedError{Description: "no token"}
+	}
+	token, _, err := c.exchange(ctx, bearer, resource, true)
+	return token, err
+}
+
 func (c *Client) fly(ctx context.Context, key, bearer, resource string, f *flight) {
 	ctx, cancel := context.WithTimeout(ctx, flightTimeout)
 	defer cancel()
-	token, expiresIn, err := c.exchange(ctx, bearer, resource)
+	token, expiresIn, err := c.exchange(ctx, bearer, resource, false)
 
 	c.mu.Lock()
 	delete(c.flights, key)
@@ -157,7 +179,7 @@ func (c *Client) fly(ctx context.Context, key, bearer, resource string, f *fligh
 	close(f.done)
 }
 
-func (c *Client) exchange(ctx context.Context, bearer, resource string) (string, time.Duration, error) {
+func (c *Client) exchange(ctx context.Context, bearer, resource string, long bool) (string, time.Duration, error) {
 	assertion, err := c.assertion(ctx, c.issuer)
 	if err != nil {
 		return "", 0, fmt.Errorf("exchange: workload assertion: %w", err)
@@ -170,6 +192,9 @@ func (c *Client) exchange(ctx context.Context, bearer, resource string) (string,
 		"client_id":             {c.clientID},
 		"client_assertion_type": {assertionType},
 		"client_assertion":      {assertion},
+	}
+	if long {
+		form.Set("lifetime", "long")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.issuer+tokenPath, strings.NewReader(form.Encode()))
 	if err != nil {
