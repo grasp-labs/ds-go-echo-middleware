@@ -23,7 +23,7 @@ func SetRequestID(ctx context.Context, id string) context.Context {
 
 func GetOrNewRequestUUID(ctx context.Context) uuid.UUID {
 	if v, ok := ctx.Value(requestIDKey).(string); ok {
-		if u, err := uuid.Parse(v); err == nil {
+		if u, err := uuid.Parse(v); err == nil && u != uuid.Nil {
 			return u
 		}
 	}

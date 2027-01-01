@@ -175,13 +175,16 @@ func AuditMiddleware(cfg interfaces.Config, logger interfaces.Logger, producer *
 				message = &val
 			}
 
+			source := utils.CreateServicePrincipleID(cfg)
 			event := sdkmodels.EventJson{
 				Id:          uuid.New(),
 				RequestId:   requestID,
 				SessionId:   sessionID,
 				TenantId:    tenantID,
 				EventType:   "audit.log",
-				EventSource: utils.CreateServicePrincipleID(cfg),
+				EventSource: source,
+				CreatedBy:   source,
+				Metadata:    map[string]string{},
 				Timestamp:   time.Now().UTC(),
 				Message:     message,
 				Payload: &map[string]any{

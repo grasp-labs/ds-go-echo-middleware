@@ -8,6 +8,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/grasp-labs/ds-event-stream-go-sdk v1.1.0
+	github.com/grasp-labs/ds-event-stream-go-sdk/v2 v2.3.0
 	github.com/grasp-labs/ds-go-commonmodels/v3 v3.6.0
 	github.com/labstack/echo/v4 v4.16.6
 	github.com/stretchr/testify v1.12.1

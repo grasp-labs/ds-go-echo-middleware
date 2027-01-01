@@ -61,6 +61,7 @@ func UsageMiddleware(cfg interfaces.Config, logger interfaces.Logger, producer *
 				message = &val
 			}
 
+			source := utils.CreateServicePrincipleID(cfg)
 			event := sdkmodels.EventJson{
 				Id:          uuid.New(),
 				RequestId:   requestID,
@@ -69,7 +70,9 @@ func UsageMiddleware(cfg interfaces.Config, logger interfaces.Logger, producer *
 				OwnerId:     ownerID,
 				Timestamp:   startTimestamp,
 				EventType:   "usage.report",
-				EventSource: utils.CreateServicePrincipleID(cfg),
+				EventSource: source,
+				CreatedBy:   source,
+				Metadata:    map[string]string{},
 				Message:     message,
 				Payload: &map[string]any{
 					"product_id":   cfg.ProductID(),

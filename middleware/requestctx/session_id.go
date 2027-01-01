@@ -22,7 +22,7 @@ func SetSessionID(ctx context.Context, id string) context.Context {
 // GetOrNewSessionUUID returns the session ID as uuid.UUID, generating a new one if missing/invalid.
 func GetOrNewSessionUUID(ctx context.Context) uuid.UUID {
 	if v, ok := ctx.Value(sessionIDKey).(string); ok {
-		if u, err := uuid.Parse(v); err == nil {
+		if u, err := uuid.Parse(v); err == nil && u != uuid.Nil {
 			return u
 		}
 	}

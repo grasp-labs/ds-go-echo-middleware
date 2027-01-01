@@ -25,7 +25,7 @@ func TestRequestIDMiddlewareNormalizesUUIDs(t *testing.T) {
 		{"89B9C527E0934B1D99D704ABC5DE73DD", canonical},
 		{"{89B9C527-E093-4B1D-99D7-04ABC5DE73DD}", canonical},
 		{"urn:uuid:89B9C527-E093-4B1D-99D7-04ABC5DE73DD", canonical},
-		{uuid.Nil.String(), uuid.Nil.String()},
+		{uuid.Nil.String(), ""},
 		{"!00000000-0000-0000-0000-000000000000!", ""},
 		{"invalid", ""},
 		{"", ""},
