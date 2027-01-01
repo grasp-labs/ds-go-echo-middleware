@@ -13,6 +13,19 @@ type Producer interface {
 }
 ```
 
+## 🚀 With the event stream SDK
+
+`adapters.EventProducer` implements it with the v2 producer of `ds-event-stream-go-sdk`. It sends
+the service's own `*models.SealedEvent` and this package's audit, usage and login events:
+
+```go
+producer, err := dskafka.NewProducer(config) // ds-event-stream-go-sdk/v2
+// ...
+adapter := &adapters.ProducerAdapter{Producer: &adapters.EventProducer{Producer: producer}}
+```
+
+`adapters.KafkaProducerWrapper` does the same for a service still on the v1 SDK.
+
 ## 📦 producer.go (Example implementation)
 
 Full example of what a Kafka Producer might look like. Notice the `Send` and `Close` methods of the `Producer`struct.

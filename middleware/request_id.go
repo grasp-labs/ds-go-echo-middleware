@@ -14,7 +14,7 @@ const (
 )
 
 // RequestIDMiddleware propagates valid request and session UUIDs in canonical
-// lowercase form, generating UUIDs for missing or invalid values.
+// lowercase form, generating UUIDs for missing, zero or invalid values.
 func RequestIDMiddleware(logger interfaces.Logger) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -44,7 +44,7 @@ func RequestIDMiddleware(logger interfaces.Logger) echo.MiddlewareFunc {
 func normalizeOrNewUUID(value string) string {
 	id, err := uuid.Parse(value)
 	// Validate checks the wrapper characters that Parse skips.
-	if err != nil || uuid.Validate(value) != nil {
+	if err != nil || id == uuid.Nil || uuid.Validate(value) != nil {
 		return uuid.NewString()
 	}
 	// Use the same lowercase, hyphenated ID in headers and logs for every accepted spelling.

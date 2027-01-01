@@ -85,6 +85,8 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 			}
 			event := sdkmodels.EventJson{
 				EventSource: source,
+				CreatedBy:   source,
+				Metadata:    map[string]string{},
 				Timestamp:   time.Now().UTC(),
 			}
 
@@ -103,7 +105,10 @@ func AuthenticationMiddleware(cfg interfaces.Config, logger interfaces.Logger, p
 				}
 				c.Response().Header().Set(echo.HeaderWWWAuthenticate, challenge)
 
+				// A refused caller has proved no tenant: TenantId stays unknown.
 				event.Id = requestctx.GetOrNewRequestUUID(r.Context())
+				event.RequestId = event.Id
+				event.SessionId = requestctx.GetOrNewSessionUUID(r.Context())
 				event.EventType = "login.failure"
 				event.Payload = &map[string]any{
 					"subject":     "",
